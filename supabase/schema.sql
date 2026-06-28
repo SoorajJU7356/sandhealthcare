@@ -118,3 +118,9 @@ where s.is_available = true
   );
 
 grant select on public.bookable_slots to anon, authenticated;
+
+-- Table-level grants (required when auto_expose_new_tables is disabled)
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
+grant select on public.clinics, public.doctors, public.availability_slots, public.bookable_slots to anon, authenticated;
+grant select, insert on public.bookings to anon, authenticated;
