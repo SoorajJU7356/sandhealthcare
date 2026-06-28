@@ -1,36 +1,82 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Sand Health Care
 
-## Getting Started
+A simple clinic booking web app with a **patient portal** (book consultations) and an **admin portal** (manage doctor availability). Built with Next.js, Supabase, and Google authentication.
 
-First, run the development server:
+## Features
+
+- **Patient side**: Choose Dental or Boobs clinic → pick a doctor → view available dates/times on a calendar → book (Google sign-in required)
+- **Admin side**: Choose clinic → pick a doctor → enable/disable hourly slots or bulk-enable date ranges (e.g. July 1–5, 5 PM–9 PM)
+- **Shared data**: Slots enabled by admin appear immediately for patients to book
+
+## Setup
+
+### 1. Create a Supabase project
+
+1. Go to [supabase.com](https://supabase.com) and create a free account + new project.
+2. In **SQL Editor**, run the contents of `supabase/schema.sql` to create tables and seed clinics/doctors.
+3. In **Project Settings → API**, copy:
+   - Project URL → `NEXT_PUBLIC_SUPABASE_URL`
+   - `anon` public key → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - `service_role` secret key → `SUPABASE_SERVICE_ROLE_KEY` (server only, never expose in browser)
+
+### 2. Enable Google authentication
+
+1. In Supabase: **Authentication → Providers → Google** → Enable.
+2. Create OAuth credentials in [Google Cloud Console](https://console.cloud.google.com/apis/credentials):
+   - Application type: **Web application**
+   - Authorized redirect URI: `https://<your-project-ref>.supabase.co/auth/v1/callback`
+3. Paste Google Client ID and Secret into Supabase Google provider settings.
+4. In Supabase **Authentication → URL Configuration**, set:
+   - **Site URL**: `http://localhost:3000` (or your production URL)
+   - **Redirect URLs**: add `http://localhost:3000/auth/callback`
+
+### 3. Configure environment variables
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.local.example .env.local
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Edit `.env.local`:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```env
+NEXT_PUBLIC_SUPABASE_URL=https://xxxx.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJ...
+SUPABASE_SERVICE_ROLE_KEY=eyJ...
+ADMIN_PASSWORD=choose-a-strong-password
+NEXT_PUBLIC_SITE_URL=http://localhost:3000
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### 4. Run the app
 
-## Learn More
+```bash
+npm install
+npm run dev
+```
 
-To learn more about Next.js, take a look at the following resources:
+Open [http://localhost:3000](http://localhost:3000).
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Usage flow
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+1. **Admin**: Go to `/admin` → sign in with your admin password → pick a clinic → pick a doctor → enable availability (toggle hours or use bulk enable for date ranges).
+2. **Patient**: Go to `/patient` → pick a clinic → pick a doctor → select an available date/time → sign in with Google → book.
 
-## Deploy on Vercel
+## Project structure
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```
+src/
+  app/
+    patient/          # Patient booking flow
+    admin/            # Admin availability management
+    api/              # Booking & admin API routes
+    auth/callback/    # Google OAuth callback
+  components/         # Calendar, cards, auth buttons
+  lib/supabase/       # Supabase clients
+supabase/schema.sql   # Database schema + seed data
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Tech stack
+
+- Next.js 16 (App Router)
+- Supabase (PostgreSQL + Auth)
+- Tailwind CSS
+- date-fns
