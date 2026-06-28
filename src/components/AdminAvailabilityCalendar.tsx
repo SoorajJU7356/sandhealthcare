@@ -1,94 +1,91 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { format } from "date-fns";
-import { Calendar } from "@/components/Calendar";
-import {
-  DEFAULT_END_HOUR,
-  DEFAULT_START_HOUR,
-  formatTime,
-  hourlySlots,
-} from "@/lib/time";
+import Calendar from "@/components/Calendar";
+import { DEFAULT_END_HOUR, DEFAULT_START_HOUR, formatTime } from "@/lib/time";
 import type { AvailabilitySlot } from "@/lib/types";
 
-const DISPLAY_END_HOUR = 22;
+interface AdminAvailabilityCalendarProps {
+  doctorId: string;
+}
 
-export function AdminAvailabilityCalendar({ doctorId }: { doctorId: string }) {
-  const [currentMonth, setCurrentMonth] = useState(new Date());
+const HOURS = Array.from(
+  { length: DEFAULT_END_HOUR - DEFAULT_START_HOUR },
+  (_, i) => DEFAULT_START_HOUR + i,
+);
+
+export default function AdminAvailabilityCalendar({
+  doctorId,
+}: AdminAvailabilityCalendarProps) {
   const [mounted, setMounted] = useState(false);
+  const [step, setStep] = useState<1 | 2>(1);
+  const [currentMonth, setCurrentMonth] = useState(new Date());
   const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [selectedDates, setSelectedDates] = useState<string[]>([]);
+  const [startHour, setStartHour] = useState<number | null>(null);
+  const [endHour, setEndHour] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
-  const [step, setStep] = useState<1 | 2>(1);
-  const [selectedDates, setSelectedDates] = useState<string[]>([]);
-  const [selectedStartHour, setSelectedStartHour] = useState<number | null>(null);
-  const [selectedEndHour, setSelectedEndHour] = useState<number | null>(null);
+  useEffect(() => setMounted(true), []);
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  const monthKey = format(currentMonth, "yyyy-MM");
-
-  async function loadSlots() {
-    setLoading(true);
+  const loadSlots = useCallback(async () => {
+    const month = format(currentMonth, "yyyy-MM");
     const res = await fetch(
-      `/api/admin/slots?doctorId=${doctorId}&month=${monthKey}`
+      `/api/admin/slots?doctorId=${doctorId}&month=${month}`,
     );
     if (res.ok) {
       const data = await res.json();
-      setSlots(data.slots ?? []);
+      setSlots(data.slots);
     }
-    setLoading(false);
-  }
+  }, [currentMonth, doctorId]);
 
   useEffect(() => {
-    loadSlots();
-  }, [doctorId, monthKey]);
+    if (mounted) loadSlots();
+  }, [mounted, loadSlots]);
 
-  const highlightedDates = useMemo(() => {
-    const dates = new Set<string>();
-    slots.filter((s) => s.is_available).forEach((s) => dates.add(s.date));
-    return Array.from(dates);
-  }, [slots]);
+  if (!mounted) return null;
 
-  function toggleDate(date: Date) {
-    const dateStr = format(date, "yyyy-MM-dd");
+  const enabledDates = Array.from(
+    new Set(
+      slots.filter((s) => s.is_available).map((s) => s.date),
+    ),
+  );
+
+  const toggleDate = (date: Date) => {
+    const key = format(date, "yyyy-MM-dd");
     setSelectedDates((prev) =>
-      prev.includes(dateStr)
-        ? prev.filter((d) => d !== dateStr)
-        : [...prev, dateStr]
+      prev.includes(key) ? prev.filter((d) => d !== key) : [...prev, key],
     );
-  }
+  };
 
-  function handleHourClick(hour: number) {
-    if (selectedStartHour === null) {
-      setSelectedStartHour(hour);
-      setSelectedEndHour(null);
-    } else if (selectedEndHour === null) {
-      const start = Math.min(selectedStartHour, hour);
-      const end = Math.max(selectedStartHour, hour);
-      setSelectedStartHour(start);
-      setSelectedEndHour(end);
-    } else {
-      setSelectedStartHour(hour);
-      setSelectedEndHour(null);
+  const handleHourClick = (hour: number) => {
+    if (startHour === null || (startHour !== null && endHour !== null)) {
+      setStartHour(hour);
+      setEndHour(null);
+      return;
     }
-  }
+    if (hour <= startHour) {
+      setStartHour(hour);
+      return;
+    }
+    setEndHour(hour);
+  };
 
-  function goBackToStep1() {
-    setStep(1);
-    setSelectedStartHour(null);
-    setSelectedEndHour(null);
-    setMessage(null);
-  }
+  const hourIsSelected = (hour: number) => {
+    if (startHour === null) return false;
+    const end = endHour ?? startHour;
+    return hour >= startHour && hour <= end;
+  };
 
-  async function saveAvailability() {
-    if (selectedStartHour === null || selectedEndHour === null) return;
+  const handleSave = async () => {
+    if (startHour === null || selectedDates.length === 0) return;
     setSaving(true);
     setMessage(null);
+
+    // endHour is inclusive in the UI; +1 makes it exclusive for the API.
+    const apiEndHour = (endHour ?? startHour) + 1;
 
     const res = await fetch("/api/admin/slots", {
       method: "PUT",
@@ -96,144 +93,130 @@ export function AdminAvailabilityCalendar({ doctorId }: { doctorId: string }) {
       body: JSON.stringify({
         doctorId,
         dates: selectedDates,
-        startHour: selectedStartHour,
-        endHour: selectedEndHour + 1,
+        startHour,
+        endHour: apiEndHour,
         enabled: true,
       }),
     });
 
     if (res.ok) {
-      await loadSlots();
-      setMessage(
-        `Saved availability for ${selectedDates.length} day(s), ${formatTime(`${String(selectedStartHour).padStart(2, "0")}:00:00`)}–${formatTime(`${String(selectedEndHour).padStart(2, "0")}:00:00`)}`
-      );
+      setMessage("Availability saved.");
       setSelectedDates([]);
-      setSelectedStartHour(null);
-      setSelectedEndHour(null);
+      setStartHour(null);
+      setEndHour(null);
       setStep(1);
+      loadSlots();
     } else {
-      const data = await res.json();
-      setMessage(data.error ?? "Failed to save");
+      setMessage("Could not save availability.");
     }
     setSaving(false);
-  }
-
-  const hourOptions = hourlySlots(DEFAULT_START_HOUR, DISPLAY_END_HOUR);
-
-  const selectedHours = useMemo(() => {
-    if (selectedStartHour === null) return [];
-    if (selectedEndHour === null) return [selectedStartHour];
-    const hours: number[] = [];
-    for (let h = selectedStartHour; h <= selectedEndHour; h++) {
-      hours.push(h);
-    }
-    return hours;
-  }, [selectedStartHour, selectedEndHour]);
-
-  if (!mounted) {
-    return (
-      <div className="space-y-6 animate-pulse">
-        <p className="text-slate-500">Loading calendar...</p>
-      </div>
-    );
-  }
+  };
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-6">
+      <div className="flex items-center gap-2 text-sm">
+        <StepBadge active={step === 1} done={step === 2} label="1. Pick dates" />
+        <span className="text-slate-300">→</span>
+        <StepBadge active={step === 2} done={false} label="2. Pick hours" />
+      </div>
+
       {step === 1 && (
-        <>
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-slate-900">
-              Select dates for availability
-            </h2>
-            {selectedDates.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setStep(2)}
-                className="rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-700"
-              >
-                Next ({selectedDates.length} selected)
-              </button>
-            )}
-          </div>
-
-          {loading && <p className="text-sm text-slate-500">Loading...</p>}
-
+        <div className="grid gap-4 md:max-w-md">
           <Calendar
             currentMonth={currentMonth}
             onMonthChange={setCurrentMonth}
             selectedDates={selectedDates}
+            highlightedDates={enabledDates}
             onSelectDate={toggleDate}
-            highlightedDates={highlightedDates}
           />
-        </>
+          <p className="text-xs text-slate-400">
+            Dates with a teal ring already have availability. Selected dates are
+            green.
+          </p>
+          <button
+            type="button"
+            disabled={selectedDates.length === 0}
+            onClick={() => setStep(2)}
+            className="w-fit rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-amber-700 disabled:opacity-50"
+          >
+            Next ({selectedDates.length} selected)
+          </button>
+        </div>
       )}
 
       {step === 2 && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h3 className="mb-1 font-semibold text-slate-900">
-            Select time range
-          </h3>
-          <p className="mb-4 text-sm text-slate-500">
-            Click a starting hour, then an ending hour. All hours in between
-            will be selected.
-            {selectedDates.length > 0 && (
-              <span className="ml-1">
-                Applied to {selectedDates.length} date(s):
-                {selectedDates.map((d) => format(new Date(d + "T00:00:00"), "MMM d")).join(", ")}
-              </span>
-            )}
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Click a start hour, then an end hour. Slots are one hour each.
           </p>
-
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
-            {hourOptions.map((startTime) => {
-              const hour = parseInt(startTime);
-              const isSelected = selectedHours.includes(hour);
+            {HOURS.map((hour) => {
+              const time = `${String(hour).padStart(2, "0")}:00:00`;
+              const selected = hourIsSelected(hour);
               return (
                 <button
-                  key={startTime}
+                  key={hour}
                   type="button"
                   onClick={() => handleHourClick(hour)}
-                  className={[
-                    "rounded-xl border px-3 py-2.5 text-sm font-medium transition",
-                    isSelected
-                      ? "border-emerald-600 bg-emerald-600 text-white"
-                      : "border-slate-200 text-slate-600 hover:border-teal-300",
-                  ].join(" ")}
+                  className={`rounded-lg border px-2 py-2 text-sm font-medium transition ${
+                    selected
+                      ? "border-amber-600 bg-amber-600 text-white"
+                      : "border-slate-300 text-slate-700 hover:border-amber-400 dark:border-slate-700 dark:text-slate-200"
+                  }`}
                 >
-                  {formatTime(startTime)}
+                  {formatTime(time)}
                 </button>
               );
             })}
           </div>
 
-          <div className="mt-6 flex flex-wrap gap-3 border-t border-slate-100 pt-4">
+          <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
-              onClick={goBackToStep1}
-              className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              onClick={() => setStep(1)}
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               Back
             </button>
             <button
               type="button"
-              disabled={saving || selectedStartHour === null || selectedEndHour === null}
-              onClick={saveAvailability}
-              className="rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-50"
+              disabled={startHour === null || saving}
+              onClick={handleSave}
+              className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-amber-700 disabled:opacity-50"
             >
-              {saving ? "Saving..." : "Save Availability"}
+              {saving ? "Saving…" : "Save Availability"}
             </button>
           </div>
         </div>
       )}
 
       {message && (
-        <p
-          className={`text-sm ${message.startsWith("Failed") ? "text-red-600" : "text-teal-700"}`}
-        >
-          {message}
-        </p>
+        <p className="text-sm font-medium text-amber-600">{message}</p>
       )}
     </div>
+  );
+}
+
+function StepBadge({
+  active,
+  done,
+  label,
+}: {
+  active: boolean;
+  done: boolean;
+  label: string;
+}) {
+  return (
+    <span
+      className={`rounded-full px-3 py-1 text-xs font-semibold ${
+        active
+          ? "bg-amber-600 text-white"
+          : done
+            ? "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"
+            : "bg-slate-100 text-slate-400 dark:bg-slate-800"
+      }`}
+    >
+      {label}
+    </span>
   );
 }

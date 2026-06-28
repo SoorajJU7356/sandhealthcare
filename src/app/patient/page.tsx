@@ -1,7 +1,7 @@
-import { Header } from "@/components/Header";
-import { ClinicCard } from "@/components/ClinicCard";
-import { SignOutButton } from "@/components/AuthButtons";
 import { createClient } from "@/lib/supabase/server";
+import Header from "@/components/Header";
+import ClinicCard from "@/components/ClinicCard";
+import { SignOutButton } from "@/components/AuthButtons";
 
 export default async function PatientHomePage() {
   const supabase = await createClient();
@@ -9,26 +9,24 @@ export default async function PatientHomePage() {
     data: { user },
   } = await supabase.auth.getUser();
 
+  const name =
+    (user?.user_metadata?.full_name as string | undefined) ?? user?.email;
+
   return (
-    <main className="min-h-screen bg-gradient-to-b from-teal-50/50 to-white">
+    <>
       <Header
-        title="Book a Consultation"
-        subtitle="Choose a clinic to get started"
+        title="Choose a clinic"
+        subtitle="Pick a clinic to see our doctors and available times."
         backHref="/"
       />
-      <div className="mx-auto max-w-5xl px-4 py-8">
-        <div className="mb-8 flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-teal-100 text-sm font-semibold text-teal-700">
-              {(user?.user_metadata?.full_name?.[0] ?? user?.email?.[0] ?? "?").toUpperCase()}
-            </div>
-            <div>
-              <p className="text-sm font-medium text-slate-900">
-                {user?.user_metadata?.full_name ?? "Signed in"}
-              </p>
-              <p className="text-xs text-slate-500">{user?.email}</p>
-            </div>
-          </div>
+      <main className="mx-auto max-w-5xl px-6 py-8">
+        <div className="mb-6 flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Signed in as{" "}
+            <span className="font-medium text-slate-900 dark:text-slate-100">
+              {name}
+            </span>
+          </p>
           <SignOutButton />
         </div>
 
@@ -37,16 +35,16 @@ export default async function PatientHomePage() {
             name="Dental"
             slug="dental"
             href="/patient/dental"
-            description="General dentistry and orthodontic consultations."
+            description="Cleanings, fillings, orthodontics and more."
           />
           <ClinicCard
-            name="Boobs"
-            slug="boobs"
-            href="/patient/boobs"
-            description="Breast health and surgical consultations."
+            name="Aesthetic"
+            slug="aesthetic"
+            href="/patient/aesthetic"
+            description="Injectables, laser treatments and body contouring."
           />
         </div>
-      </div>
-    </main>
+      </main>
+    </>
   );
 }

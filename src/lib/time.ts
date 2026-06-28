@@ -1,25 +1,35 @@
-/** Format a time string (HH:mm:ss or HH:mm) for display */
+export const DEFAULT_START_HOUR = 9;
+export const DEFAULT_END_HOUR = 21;
+
+/** "14:00:00" -> "2:00 PM" */
 export function formatTime(time: string): string {
-  const [h, m] = time.split(":").map(Number);
-  const period = h >= 12 ? "PM" : "AM";
-  const hour = h % 12 === 0 ? 12 : h % 12;
-  return `${hour}:${String(m).padStart(2, "0")} ${period}`;
+  const [hStr, mStr] = time.split(":");
+  const hour = parseInt(hStr, 10);
+  const minute = mStr ?? "00";
+  const period = hour >= 12 ? "PM" : "AM";
+  const displayHour = hour % 12 === 0 ? 12 : hour % 12;
+  return `${displayHour}:${minute} ${period}`;
 }
 
-/** Generate hourly slot start times between startHour and endHour (exclusive end) */
-export function hourlySlots(startHour: number, endHour: number): string[] {
+/** Pad an hour number to an "HH:00:00" string. */
+function hourToTime(hour: number): string {
+  return `${String(hour).padStart(2, "0")}:00:00`;
+}
+
+/** (9, 12) -> ["09:00:00", "10:00:00", "11:00:00"] */
+export function hourlySlots(
+  startHour: number = DEFAULT_START_HOUR,
+  endHour: number = DEFAULT_END_HOUR,
+): string[] {
   const slots: string[] = [];
-  for (let h = startHour; h < endHour; h++) {
-    slots.push(`${String(h).padStart(2, "0")}:00:00`);
+  for (let hour = startHour; hour < endHour; hour++) {
+    slots.push(hourToTime(hour));
   }
   return slots;
 }
 
-/** End time for a 1-hour slot */
+/** "14:00:00" -> "15:00:00" */
 export function slotEndTime(startTime: string): string {
-  const [h] = startTime.split(":").map(Number);
-  return `${String(h + 1).padStart(2, "0")}:00:00`;
+  const hour = parseInt(startTime.split(":")[0], 10);
+  return hourToTime(hour + 1);
 }
-
-export const DEFAULT_START_HOUR = 9;
-export const DEFAULT_END_HOUR = 21;

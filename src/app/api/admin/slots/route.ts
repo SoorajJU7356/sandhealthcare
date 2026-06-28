@@ -2,12 +2,11 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createServiceClient } from "@/lib/supabase/admin";
 import { slotEndTime } from "@/lib/time";
-
-const ADMIN_COOKIE = "sandhealth_admin";
+import { endOfMonth, format, startOfMonth } from "date-fns";
 
 async function isAdmin() {
   const cookieStore = await cookies();
-  return cookieStore.get(ADMIN_COOKIE)?.value === "authenticated";
+  return cookieStore.get("sandhealth_admin")?.value === "authenticated";
 }
 
 export async function GET(request: Request) {
@@ -20,23 +19,23 @@ export async function GET(request: Request) {
   const month = searchParams.get("month");
 
   if (!doctorId || !month) {
-    return NextResponse.json({ error: "Missing doctorId or month" }, { status: 400 });
+    return NextResponse.json(
+      { error: "doctorId and month are required" },
+      { status: 400 },
+    );
   }
 
-  const [year, monthNum] = month.split("-").map(Number);
-  const startDate = `${year}-${String(monthNum).padStart(2, "0")}-01`;
-  const endDate =
-    monthNum === 12
-      ? `${year + 1}-01-01`
-      : `${year}-${String(monthNum + 1).padStart(2, "0")}-01`;
+  const monthDate = new Date(`${month}-01T00:00:00`);
+  const from = format(startOfMonth(monthDate), "yyyy-MM-dd");
+  const to = format(endOfMonth(monthDate), "yyyy-MM-dd");
 
   const supabase = createServiceClient();
   const { data, error } = await supabase
     .from("availability_slots")
     .select("*")
     .eq("doctor_id", doctorId)
-    .gte("date", startDate)
-    .lt("date", endDate)
+    .gte("date", from)
+    .lte("date", to)
     .order("date")
     .order("start_time");
 
@@ -44,106 +43,107 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ slots: data });
+  return NextResponse.json({ slots: data ?? [] });
 }
 
+// Toggle a single slot.
 export async function POST(request: Request) {
   if (!(await isAdmin())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const body = await request.json();
-  const { doctorId, date, startTime, enabled } = body;
+  const { doctorId, date, startTime, enabled } = await request.json();
 
-  if (!doctorId || !date || !startTime || typeof enabled !== "boolean") {
-    return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+  if (!doctorId || !date || !startTime) {
+    return NextResponse.json(
+      { error: "doctorId, date and startTime are required" },
+      { status: 400 },
+    );
   }
 
   const supabase = createServiceClient();
-  const endTime = slotEndTime(startTime);
 
   if (enabled) {
-    const { data, error } = await supabase
-      .from("availability_slots")
-      .upsert(
-        {
-          doctor_id: doctorId,
-          date,
-          start_time: startTime,
-          end_time: endTime,
-          is_available: true,
-        },
-        { onConflict: "doctor_id,date,start_time" }
-      )
-      .select()
-      .single();
-
+    const { error } = await supabase.from("availability_slots").upsert(
+      {
+        doctor_id: doctorId,
+        date,
+        start_time: startTime,
+        end_time: slotEndTime(startTime),
+        is_available: true,
+      },
+      { onConflict: "doctor_id,date,start_time" },
+    );
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
-    return NextResponse.json({ slot: data });
+  } else {
+    const { error } = await supabase
+      .from("availability_slots")
+      .update({ is_available: false })
+      .eq("doctor_id", doctorId)
+      .eq("date", date)
+      .eq("start_time", startTime);
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
   }
 
-  const { error } = await supabase
-    .from("availability_slots")
-    .update({ is_available: false })
-    .eq("doctor_id", doctorId)
-    .eq("date", date)
-    .eq("start_time", startTime);
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-
-  return NextResponse.json({ success: true });
+  return NextResponse.json({ ok: true });
 }
 
+// Bulk toggle: a set of dates across a range of hours.
 export async function PUT(request: Request) {
   if (!(await isAdmin())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const body = await request.json();
-  const { doctorId, dates, startHour, endHour, enabled } = body;
+  const { doctorId, dates, startHour, endHour, enabled } =
+    await request.json();
 
   if (
     !doctorId ||
     !Array.isArray(dates) ||
+    dates.length === 0 ||
     typeof startHour !== "number" ||
-    typeof endHour !== "number" ||
-    typeof enabled !== "boolean"
+    typeof endHour !== "number"
   ) {
-    return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
+    return NextResponse.json(
+      { error: "doctorId, dates[], startHour and endHour are required" },
+      { status: 400 },
+    );
   }
 
   const supabase = createServiceClient();
 
-  for (const date of dates) {
-    for (let h = startHour; h < endHour; h++) {
-      const startTime = `${String(h).padStart(2, "0")}:00:00`;
-      const endTime = slotEndTime(startTime);
+  const rows: {
+    doctor_id: string;
+    date: string;
+    start_time: string;
+    end_time: string;
+    is_available: boolean;
+  }[] = [];
 
-      if (enabled) {
-        await supabase.from("availability_slots").upsert(
-          {
-            doctor_id: doctorId,
-            date,
-            start_time: startTime,
-            end_time: endTime,
-            is_available: true,
-          },
-          { onConflict: "doctor_id,date,start_time" }
-        );
-      } else {
-        await supabase
-          .from("availability_slots")
-          .update({ is_available: false })
-          .eq("doctor_id", doctorId)
-          .eq("date", date)
-          .eq("start_time", startTime);
-      }
+  for (const date of dates) {
+    for (let hour = startHour; hour < endHour; hour++) {
+      const startTime = `${String(hour).padStart(2, "0")}:00:00`;
+      rows.push({
+        doctor_id: doctorId,
+        date,
+        start_time: startTime,
+        end_time: slotEndTime(startTime),
+        is_available: enabled !== false,
+      });
     }
   }
 
-  return NextResponse.json({ success: true });
+  const { error } = await supabase
+    .from("availability_slots")
+    .upsert(rows, { onConflict: "doctor_id,date,start_time" });
+
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  return NextResponse.json({ ok: true, count: rows.length });
 }

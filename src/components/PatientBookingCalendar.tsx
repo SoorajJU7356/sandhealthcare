@@ -1,71 +1,60 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { format } from "date-fns";
-import { Calendar } from "@/components/Calendar";
+import type { User } from "@supabase/supabase-js";
+import Calendar from "@/components/Calendar";
 import { formatTime } from "@/lib/time";
 import type { AvailabilitySlot } from "@/lib/types";
-import type { User } from "@supabase/supabase-js";
 
-export function PatientBookingCalendar({
-  doctorId,
-  doctorName,
-  user,
-}: {
+interface PatientBookingCalendarProps {
   doctorId: string;
   doctorName: string;
   user: User | null;
-}) {
+}
+
+export default function PatientBookingCalendar({
+  doctorId,
+  doctorName,
+  user,
+}: PatientBookingCalendarProps) {
   const [currentMonth, setCurrentMonth] = useState(new Date());
-  const [mounted, setMounted] = useState(false);
-  const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
   const [bookedSlotIds, setBookedSlotIds] = useState<Set<string>>(new Set());
+  const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [booking, setBooking] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  const monthKey = format(currentMonth, "yyyy-MM");
-
-  useEffect(() => {
-    async function loadSlots() {
-      setLoading(true);
-      const res = await fetch(
-        `/api/slots?doctorId=${doctorId}&month=${monthKey}`
-      );
-      const data = await res.json();
-      setSlots(data.slots ?? []);
-      setBookedSlotIds(new Set(data.bookedSlotIds ?? []));
-      setLoading(false);
-    }
-    loadSlots();
-  }, [doctorId, monthKey]);
-
-  const highlightedDates = useMemo(() => {
-    const dates = new Set<string>();
-    slots.forEach((s) => {
-      if (s.is_available && !bookedSlotIds.has(s.id)) {
-        dates.add(s.date);
-      }
-    });
-    return Array.from(dates);
-  }, [slots, bookedSlotIds]);
-
-  const slotsForDate = useMemo(() => {
-    if (!selectedDate) return [];
-    const dateStr = format(selectedDate, "yyyy-MM-dd");
-    return slots.filter(
-      (s) =>
-        s.date === dateStr && s.is_available && !bookedSlotIds.has(s.id)
+  const loadSlots = useCallback(async () => {
+    setLoading(true);
+    const month = format(currentMonth, "yyyy-MM");
+    const res = await fetch(
+      `/api/slots?doctorId=${doctorId}&month=${month}`,
     );
-  }, [slots, selectedDate, bookedSlotIds]);
+    if (res.ok) {
+      const data = await res.json();
+      setSlots(data.slots);
+      setBookedSlotIds(new Set<string>(data.bookedSlotIds));
+    }
+    setLoading(false);
+  }, [currentMonth, doctorId]);
 
-  async function handleBook() {
+  useEffect(() => {
+    loadSlots();
+  }, [loadSlots]);
+
+  const openSlots = slots.filter((s) => !bookedSlotIds.has(s.id));
+  const highlightedDates = Array.from(new Set(openSlots.map((s) => s.date)));
+
+  const slotsForSelectedDate = selectedDate
+    ? openSlots
+        .filter((s) => s.date === format(selectedDate, "yyyy-MM-dd"))
+        .sort((a, b) => a.start_time.localeCompare(b.start_time))
+    : [];
+
+  const handleBook = async () => {
     if (!selectedSlotId || !user) return;
     setBooking(true);
     setMessage(null);
@@ -76,101 +65,102 @@ export function PatientBookingCalendar({
       body: JSON.stringify({ slotId: selectedSlotId, doctorId }),
     });
 
-    const data = await res.json();
-    if (!res.ok) {
-      setMessage(data.error ?? "Booking failed");
-    } else {
-      setMessage("Appointment booked successfully!");
+    if (res.ok) {
       setBookedSlotIds((prev) => new Set([...prev, selectedSlotId]));
       setSelectedSlotId(null);
+      setMessage("Appointment booked! 🎉");
+    } else {
+      const data = await res.json().catch(() => ({}));
+      setMessage(data.error ?? "Could not book this slot. Try another.");
+      // Refresh in case the slot was taken.
+      loadSlots();
     }
     setBooking(false);
-  }
-
-  if (!mounted) {
-    return (
-      <div className="space-y-6 animate-pulse">
-        <p className="text-slate-500">Loading calendar...</p>
-      </div>
-    );
-  }
+  };
 
   return (
-    <div className="space-y-6">
-      <p className="text-slate-600">
-        Select an available date and time with {doctorName}.
-      </p>
-
-      <div className="grid gap-6 lg:grid-cols-2">
+    <div className="grid gap-6 md:grid-cols-[1fr_320px]">
+      <div>
         <Calendar
           currentMonth={currentMonth}
-          onMonthChange={setCurrentMonth}
+          onMonthChange={(d) => {
+            setCurrentMonth(d);
+            setSelectedDate(null);
+            setSelectedSlotId(null);
+          }}
           selectedDate={selectedDate}
+          highlightedDates={highlightedDates}
+          availableDatesOnly
           onSelectDate={(d) => {
             setSelectedDate(d);
             setSelectedSlotId(null);
             setMessage(null);
           }}
-          highlightedDates={highlightedDates}
-          availableDatesOnly={true}
         />
+        {loading && (
+          <p className="mt-3 text-sm text-slate-400">Loading availability…</p>
+        )}
+        {!loading && highlightedDates.length === 0 && (
+          <p className="mt-3 text-sm text-slate-400">
+            No open slots this month. Try the next month.
+          </p>
+        )}
+      </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h3 className="mb-4 font-semibold text-slate-900">
-            {selectedDate
-              ? format(selectedDate, "EEEE, MMMM d, yyyy")
-              : "Pick a date"}
-          </h3>
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+        {!selectedDate ? (
+          <p className="text-sm text-slate-400">
+            Select a highlighted date to see available times.
+          </p>
+        ) : (
+          <>
+            <h3 className="mb-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
+              {format(selectedDate, "EEEE, MMMM d")}
+            </h3>
+            <p className="mb-4 text-xs text-slate-400">with {doctorName}</p>
 
-          {loading && <p className="text-sm text-slate-500">Loading slots...</p>}
-
-          {!loading && selectedDate && slotsForDate.length === 0 && (
-            <p className="text-sm text-slate-500">
-              No available times on this date.
-            </p>
-          )}
-
-          {!loading && slotsForDate.length > 0 && (
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {slotsForDate.map((slot) => (
+            <div className="grid grid-cols-2 gap-2">
+              {slotsForSelectedDate.map((slot) => (
                 <button
                   key={slot.id}
                   type="button"
                   onClick={() => setSelectedSlotId(slot.id)}
-                  className={[
-                    "rounded-xl border px-3 py-2 text-sm font-medium transition",
+                  className={`rounded-lg border px-3 py-2 text-sm font-medium transition ${
                     selectedSlotId === slot.id
                       ? "border-teal-600 bg-teal-600 text-white"
-                      : "border-slate-200 text-slate-700 hover:border-teal-300",
-                  ].join(" ")}
+                      : "border-slate-300 text-slate-700 hover:border-teal-400 dark:border-slate-700 dark:text-slate-200"
+                  }`}
                 >
                   {formatTime(slot.start_time)}
                 </button>
               ))}
             </div>
-          )}
 
-          {selectedSlotId && (
-            <div className="mt-6 border-t border-slate-100 pt-4">
-              <button
-                type="button"
-                onClick={handleBook}
-                disabled={booking}
-                className="w-full rounded-xl bg-teal-600 px-4 py-3 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-50"
-              >
-                {booking ? "Booking..." : "Book Appointment"}
-              </button>
-            </div>
-          )}
+            {slotsForSelectedDate.length === 0 && (
+              <p className="text-sm text-slate-400">
+                No open times left on this date.
+              </p>
+            )}
 
-          {message && (
-            <p
-              className={`mt-4 text-sm ${message.includes("success") ? "text-green-600" : "text-red-600"}`}
+            <button
+              type="button"
+              disabled={!selectedSlotId || booking || !user}
+              onClick={handleBook}
+              className="mt-5 w-full rounded-lg bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-700 disabled:opacity-50"
             >
-              {message}
-            </p>
-          )}
-        </div>
+              {booking ? "Booking…" : "Book Appointment"}
+            </button>
+
+            {!user && (
+              <p className="mt-2 text-xs text-amber-600">
+                Sign in to book an appointment.
+              </p>
+            )}
+            {message && (
+              <p className="mt-3 text-sm font-medium text-teal-600">{message}</p>
+            )}
+          </>
+        )}
       </div>
     </div>
   );

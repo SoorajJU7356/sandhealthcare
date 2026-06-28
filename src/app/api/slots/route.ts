@@ -1,21 +1,22 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { endOfMonth, format, startOfMonth } from "date-fns";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const doctorId = searchParams.get("doctorId");
-  const month = searchParams.get("month");
+  const month = searchParams.get("month"); // "yyyy-MM"
 
   if (!doctorId || !month) {
-    return NextResponse.json({ error: "Missing doctorId or month" }, { status: 400 });
+    return NextResponse.json(
+      { error: "doctorId and month are required" },
+      { status: 400 },
+    );
   }
 
-  const [year, monthNum] = month.split("-").map(Number);
-  const startDate = `${year}-${String(monthNum).padStart(2, "0")}-01`;
-  const endDate =
-    monthNum === 12
-      ? `${year + 1}-01-01`
-      : `${year}-${String(monthNum + 1).padStart(2, "0")}-01`;
+  const monthDate = new Date(`${month}-01T00:00:00`);
+  const from = format(startOfMonth(monthDate), "yyyy-MM-dd");
+  const to = format(endOfMonth(monthDate), "yyyy-MM-dd");
 
   const supabase = await createClient();
 
@@ -24,8 +25,8 @@ export async function GET(request: Request) {
     .select("*")
     .eq("doctor_id", doctorId)
     .eq("is_available", true)
-    .gte("date", startDate)
-    .lt("date", endDate)
+    .gte("date", from)
+    .lte("date", to)
     .order("date")
     .order("start_time");
 

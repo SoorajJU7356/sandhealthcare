@@ -1,72 +1,78 @@
-import { notFound } from "next/navigation";
-import { cookies } from "next/headers";
 import Link from "next/link";
-import { Header } from "@/components/Header";
-import { DoctorCard } from "@/components/DoctorCard";
-import { createClient } from "@/lib/supabase/server";
-
-const CLINIC_NAMES: Record<string, string> = {
-  dental: "Dental",
-  boobs: "Boobs",
-};
+import { cookies } from "next/headers";
+import { notFound } from "next/navigation";
+import { createServiceClient } from "@/lib/supabase/admin";
+import Header from "@/components/Header";
+import DoctorCard from "@/components/DoctorCard";
+import { isClinicSlug } from "@/lib/clinics";
+import type { Doctor } from "@/lib/types";
 
 export default async function AdminClinicPage({
   params,
 }: {
   params: Promise<{ clinic: string }>;
 }) {
-  const { clinic: clinicSlug } = await params;
+  const { clinic } = await params;
+  if (!isClinicSlug(clinic)) notFound();
+
   const cookieStore = await cookies();
-  const isAdmin = cookieStore.get("sandhealth_admin")?.value === "authenticated";
+  const isAdmin =
+    cookieStore.get("sandhealth_admin")?.value === "authenticated";
 
   if (!isAdmin) {
     return (
-      <main className="min-h-screen bg-gradient-to-b from-amber-50/50 to-white">
-        <Header title="Admin Portal" backHref="/admin" />
-        <div className="mx-auto max-w-md px-4 py-16 text-center">
-          <p className="mb-4 text-slate-600">Please sign in at the admin portal first.</p>
-          <Link href="/admin" className="text-teal-600 hover:underline">
-            Go to admin login
-          </Link>
-        </div>
-      </main>
+      <>
+        <Header title="Admin portal" backHref="/admin" />
+        <main className="mx-auto max-w-5xl px-6 py-12 text-center">
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Please{" "}
+            <Link href="/admin" className="font-medium text-amber-600">
+              log in
+            </Link>{" "}
+            to manage availability.
+          </p>
+        </main>
+      </>
     );
   }
 
-  if (!CLINIC_NAMES[clinicSlug]) notFound();
+  const supabase = createServiceClient();
 
-  const supabase = await createClient();
-  const { data: clinic } = await supabase
+  const { data: clinicRow } = await supabase
     .from("clinics")
-    .select("*")
-    .eq("slug", clinicSlug)
+    .select("id, name, description")
+    .eq("slug", clinic)
     .single();
 
-  if (!clinic) notFound();
+  if (!clinicRow) notFound();
 
   const { data: doctors } = await supabase
     .from("doctors")
     .select("*")
-    .eq("clinic_id", clinic.id)
+    .eq("clinic_id", clinicRow.id)
     .order("name");
 
   return (
-    <main className="min-h-screen bg-gradient-to-b from-amber-50/50 to-white">
+    <>
       <Header
-        title={`${clinic.name} — Doctors`}
-        subtitle="Select a doctor to manage availability"
+        title={`${clinicRow.name} clinic`}
+        subtitle="Choose a doctor to manage their availability."
         backHref="/admin"
       />
-      <div className="mx-auto max-w-3xl space-y-4 px-4 py-8">
-        {(doctors ?? []).map((doctor) => (
-          <DoctorCard
-            key={doctor.id}
-            name={doctor.name}
-            specialty={doctor.specialty}
-            href={`/admin/${clinicSlug}/${doctor.id}`}
-          />
-        ))}
-      </div>
-    </main>
+      <main className="mx-auto max-w-5xl px-6 py-8">
+        <div className="grid gap-4 sm:grid-cols-2">
+          {(doctors as Doctor[] | null)?.map((doctor) => (
+            <DoctorCard
+              key={doctor.id}
+              name={doctor.name}
+              specialty={doctor.specialty}
+              bio={doctor.bio}
+              photoUrl={doctor.photo_url}
+              href={`/admin/${clinic}/${doctor.id}`}
+            />
+          ))}
+        </div>
+      </main>
+    </>
   );
 }

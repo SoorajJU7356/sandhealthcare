@@ -1,32 +1,34 @@
 import Link from "next/link";
 
-export function Header({
-  title,
-  subtitle,
-  backHref,
-}: {
+interface HeaderProps {
   title: string;
   subtitle?: string;
   backHref?: string;
-}) {
+}
+
+export default function Header({ title, subtitle, backHref }: HeaderProps) {
   return (
-    <header className="border-b border-teal-100 bg-white/80 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-5xl items-center gap-4 px-4 py-5">
-        {backHref && (
-          <Link
-            href={backHref}
-            className="rounded-lg px-3 py-1.5 text-sm text-teal-700 hover:bg-teal-50"
-          >
-            ← Back
-          </Link>
-        )}
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-teal-600">
+    <header className="border-b border-slate-200 bg-white/80 backdrop-blur dark:border-slate-800 dark:bg-slate-900/80">
+      <div className="mx-auto flex max-w-5xl flex-col gap-1 px-6 py-5">
+        <div className="flex items-center gap-3">
+          {backHref && (
+            <Link
+              href={backHref}
+              className="text-sm font-medium text-slate-500 transition hover:text-slate-900 dark:hover:text-slate-100"
+            >
+              ← Back
+            </Link>
+          )}
+          <span className="text-xs font-semibold uppercase tracking-widest text-teal-600">
             Sand Health Care
-          </p>
-          <h1 className="text-2xl font-bold text-slate-900">{title}</h1>
-          {subtitle && <p className="text-sm text-slate-500">{subtitle}</p>}
+          </span>
         </div>
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">
+          {title}
+        </h1>
+        {subtitle && (
+          <p className="text-sm text-slate-500 dark:text-slate-400">{subtitle}</p>
+        )}
       </div>
     </header>
   );

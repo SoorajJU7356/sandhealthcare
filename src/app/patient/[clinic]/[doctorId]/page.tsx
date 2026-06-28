@@ -1,57 +1,74 @@
+import Image from "next/image";
 import { notFound } from "next/navigation";
-import { Header } from "@/components/Header";
-import { PatientBookingCalendar } from "@/components/PatientBookingCalendar";
-import { SignOutButton } from "@/components/AuthButtons";
 import { createClient } from "@/lib/supabase/server";
+import Header from "@/components/Header";
+import PatientBookingCalendar from "@/components/PatientBookingCalendar";
+import { isClinicSlug } from "@/lib/clinics";
 
-const CLINIC_NAMES: Record<string, string> = {
-  dental: "Dental",
-  boobs: "Boobs",
-};
-
-export default async function PatientDoctorPage({
+export default async function PatientBookingPage({
   params,
 }: {
   params: Promise<{ clinic: string; doctorId: string }>;
 }) {
-  const { clinic: clinicSlug, doctorId } = await params;
-
-  if (!CLINIC_NAMES[clinicSlug]) notFound();
+  const { clinic, doctorId } = await params;
+  if (!isClinicSlug(clinic)) notFound();
 
   const supabase = await createClient();
+
   const { data: doctor } = await supabase
     .from("doctors")
     .select("*, clinics!inner(slug, name)")
     .eq("id", doctorId)
+    .eq("clinics.slug", clinic)
     .single();
 
-  if (!doctor || doctor.clinics.slug !== clinicSlug) notFound();
+  if (!doctor) notFound();
 
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
   return (
-    <main className="min-h-screen bg-gradient-to-b from-teal-50/50 to-white">
+    <>
       <Header
         title={doctor.name}
-        subtitle={`${doctor.clinics.name} · ${doctor.specialty ?? "Consultation"}`}
-        backHref={`/patient/${clinicSlug}`}
+        subtitle={doctor.specialty ?? undefined}
+        backHref={`/patient/${clinic}`}
       />
-      <div className="mx-auto max-w-5xl px-4 py-8">
-        <div className="mb-6 flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-4">
-          <p className="text-sm text-slate-600">
-            Signed in as {user?.user_metadata?.full_name ?? user?.email}
-          </p>
-          <SignOutButton />
+      <main className="mx-auto max-w-5xl px-6 py-8">
+        <div className="mb-8 flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900 sm:flex-row sm:items-center">
+          <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-slate-100 dark:bg-slate-800">
+            {doctor.photo_url && (
+              <Image
+                src={doctor.photo_url}
+                alt={doctor.name}
+                fill
+                sizes="96px"
+                className="object-cover"
+              />
+            )}
+          </div>
+          <div>
+            <p className="text-sm font-medium text-teal-600">
+              {doctor.specialty}
+            </p>
+            {doctor.bio && (
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                {doctor.bio}
+              </p>
+            )}
+          </div>
         </div>
 
+        <h2 className="mb-4 text-lg font-semibold text-slate-900 dark:text-slate-100">
+          Select a date and time
+        </h2>
         <PatientBookingCalendar
           doctorId={doctor.id}
           doctorName={doctor.name}
           user={user}
         />
-      </div>
-    </main>
+      </main>
+    </>
   );
 }

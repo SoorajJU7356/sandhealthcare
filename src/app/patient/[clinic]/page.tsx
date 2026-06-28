@@ -1,57 +1,60 @@
 import { notFound } from "next/navigation";
-import { Header } from "@/components/Header";
-import { DoctorCard } from "@/components/DoctorCard";
 import { createClient } from "@/lib/supabase/server";
-
-const CLINIC_NAMES: Record<string, string> = {
-  dental: "Dental",
-  boobs: "Boobs",
-};
+import Header from "@/components/Header";
+import DoctorCard from "@/components/DoctorCard";
+import { isClinicSlug } from "@/lib/clinics";
+import type { Doctor } from "@/lib/types";
 
 export default async function PatientClinicPage({
   params,
 }: {
   params: Promise<{ clinic: string }>;
 }) {
-  const { clinic: clinicSlug } = await params;
-
-  if (!CLINIC_NAMES[clinicSlug]) notFound();
+  const { clinic } = await params;
+  if (!isClinicSlug(clinic)) notFound();
 
   const supabase = await createClient();
-  const { data: clinic } = await supabase
+
+  const { data: clinicRow } = await supabase
     .from("clinics")
-    .select("*")
-    .eq("slug", clinicSlug)
+    .select("id, name, description")
+    .eq("slug", clinic)
     .single();
 
-  if (!clinic) notFound();
+  if (!clinicRow) notFound();
 
   const { data: doctors } = await supabase
     .from("doctors")
     .select("*")
-    .eq("clinic_id", clinic.id)
+    .eq("clinic_id", clinicRow.id)
     .order("name");
 
   return (
-    <main className="min-h-screen bg-gradient-to-b from-teal-50/50 to-white">
+    <>
       <Header
-        title={clinic.name}
-        subtitle="Select a doctor"
+        title={`${clinicRow.name} clinic`}
+        subtitle={clinicRow.description ?? "Choose a doctor to book with."}
         backHref="/patient"
       />
-      <div className="mx-auto max-w-3xl space-y-4 px-4 py-8">
-        {(doctors ?? []).map((doctor) => (
-          <DoctorCard
-            key={doctor.id}
-            name={doctor.name}
-            specialty={doctor.specialty}
-            href={`/patient/${clinicSlug}/${doctor.id}`}
-          />
-        ))}
+      <main className="mx-auto max-w-5xl px-6 py-8">
+        <div className="grid gap-4 sm:grid-cols-2">
+          {(doctors as Doctor[] | null)?.map((doctor) => (
+            <DoctorCard
+              key={doctor.id}
+              name={doctor.name}
+              specialty={doctor.specialty}
+              bio={doctor.bio}
+              photoUrl={doctor.photo_url}
+              href={`/patient/${clinic}/${doctor.id}`}
+            />
+          ))}
+        </div>
         {(!doctors || doctors.length === 0) && (
-          <p className="text-center text-slate-500">No doctors found.</p>
+          <p className="text-sm text-slate-400">
+            No doctors listed for this clinic yet.
+          </p>
         )}
-      </div>
-    </main>
+      </main>
+    </>
   );
 }

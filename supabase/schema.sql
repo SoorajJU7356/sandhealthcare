@@ -6,15 +6,18 @@ create table if not exists public.clinics (
   id uuid primary key default gen_random_uuid(),
   name text not null,
   slug text unique not null,
+  description text,
   created_at timestamptz default now()
 );
 
--- Doctors
+-- Doctors (shown with photo + bio)
 create table if not exists public.doctors (
   id uuid primary key default gen_random_uuid(),
   clinic_id uuid not null references public.clinics(id) on delete cascade,
   name text not null,
   specialty text,
+  bio text,
+  photo_url text,
   created_at timestamptz default now()
 );
 
@@ -43,22 +46,54 @@ create table if not exists public.bookings (
   unique (slot_id)
 );
 
--- Seed clinics and doctors
-insert into public.clinics (name, slug) values
-  ('Dental', 'dental'),
-  ('Boobs', 'boobs')
+-- Seed clinics
+insert into public.clinics (name, slug, description) values
+  ('Dental', 'dental', 'Cleanings, fillings, orthodontics and more.'),
+  ('Aesthetic', 'aesthetic', 'Injectables, laser treatments and body contouring.')
 on conflict (slug) do nothing;
 
-insert into public.doctors (clinic_id, name, specialty)
-select c.id, d.name, d.specialty
+-- Seed doctors: 2 dental, 3 aesthetic (each a distinct procedure)
+insert into public.doctors (clinic_id, name, specialty, bio, photo_url)
+select c.id, d.name, d.specialty, d.bio, d.photo_url
 from public.clinics c
 join (
   values
-    ('dental', 'Dr. Sarah Mitchell', 'General Dentistry'),
-    ('dental', 'Dr. James Chen', 'Orthodontics'),
-    ('boobs', 'Dr. Emily Rodriguez', 'Breast Health'),
-    ('boobs', 'Dr. Michael Thompson', 'Surgical Consultation')
-) as d(slug, name, specialty) on c.slug = d.slug
+    (
+      'dental',
+      'Dr. Sarah Mitchell',
+      'General Dentistry',
+      'Routine checkups, cleanings and fillings with a gentle, preventive approach.',
+      'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?w=400&h=400&fit=crop'
+    ),
+    (
+      'dental',
+      'Dr. James Chen',
+      'Orthodontics',
+      'Braces and clear aligners to straighten teeth and correct bite alignment.',
+      'https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?w=400&h=400&fit=crop'
+    ),
+    (
+      'aesthetic',
+      'Dr. Emily Rodriguez',
+      'Botox & Dermal Fillers',
+      'Anti-wrinkle injections and fillers to smooth lines and restore facial volume.',
+      'https://images.unsplash.com/photo-1594824476967-48c8b964273f?w=400&h=400&fit=crop'
+    ),
+    (
+      'aesthetic',
+      'Dr. Michael Thompson',
+      'Laser Skin Treatments',
+      'Laser resurfacing and pigmentation therapy for clearer, brighter skin.',
+      'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=400&h=400&fit=crop'
+    ),
+    (
+      'aesthetic',
+      'Dr. Priya Anand',
+      'Body Contouring',
+      'Non-surgical fat reduction and skin tightening to sculpt and define.',
+      'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=400&h=400&fit=crop'
+    )
+) as d(slug, name, specialty, bio, photo_url) on c.slug = d.slug
 on conflict do nothing;
 
 -- Row Level Security
