@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { Header } from "@/components/Header";
 import { PatientBookingCalendar } from "@/components/PatientBookingCalendar";
-import { GoogleSignInButton, SignOutButton } from "@/components/AuthButtons";
+import { SignOutButton } from "@/components/AuthButtons";
 import { createClient } from "@/lib/supabase/server";
 
 const CLINIC_NAMES: Record<string, string> = {
@@ -40,16 +40,10 @@ export default async function PatientDoctorPage({
       />
       <div className="mx-auto max-w-5xl px-4 py-8">
         <div className="mb-6 flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-4">
-          {user ? (
-            <p className="text-sm text-slate-600">
-              Signed in as {user.user_metadata?.full_name ?? user.email}
-            </p>
-          ) : (
-            <p className="text-sm text-slate-600">
-              Browse availability below — sign in to book.
-            </p>
-          )}
-          <div>{user ? <SignOutButton /> : <GoogleSignInButton redirectTo={`/patient/${clinicSlug}/${doctorId}`} />}</div>
+          <p className="text-sm text-slate-600">
+            Signed in as {user?.user_metadata?.full_name ?? user?.email}
+          </p>
+          <SignOutButton />
         </div>
 
         <PatientBookingCalendar

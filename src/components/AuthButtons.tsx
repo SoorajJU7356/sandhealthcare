@@ -9,7 +9,7 @@ export function GoogleSignInButton({ redirectTo = "/patient" }: { redirectTo?: s
   async function signIn() {
     setLoading(true);
     const supabase = createClient();
-    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || window.location.origin;
+    const siteUrl = window.location.origin;
 
     await supabase.auth.signInWithOAuth({
       provider: "google",
@@ -54,7 +54,7 @@ export function SignOutButton() {
   async function signOut() {
     const supabase = createClient();
     await supabase.auth.signOut();
-    window.location.reload();
+    window.location.href = "/";
   }
 
   return (

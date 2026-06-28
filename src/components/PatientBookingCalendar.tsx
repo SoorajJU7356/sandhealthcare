@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { format } from "date-fns";
 import { Calendar } from "@/components/Calendar";
-import { GoogleSignInButton } from "@/components/AuthButtons";
 import { formatTime } from "@/lib/time";
 import type { AvailabilitySlot } from "@/lib/types";
 import type { User } from "@supabase/supabase-js";
@@ -153,23 +152,14 @@ export function PatientBookingCalendar({
 
           {selectedSlotId && (
             <div className="mt-6 border-t border-slate-100 pt-4">
-              {!user ? (
-                <div className="space-y-3">
-                  <p className="text-sm text-slate-600">
-                    Sign in with Google to confirm your booking.
-                  </p>
-                  <GoogleSignInButton />
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleBook}
-                  disabled={booking}
-                  className="w-full rounded-xl bg-teal-600 px-4 py-3 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-50"
-                >
-                  {booking ? "Booking..." : "Book Appointment"}
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={handleBook}
+                disabled={booking}
+                className="w-full rounded-xl bg-teal-600 px-4 py-3 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-50"
+              >
+                {booking ? "Booking..." : "Book Appointment"}
+              </button>
             </div>
           )}
 

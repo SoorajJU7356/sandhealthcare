@@ -25,7 +25,17 @@ export async function updateSession(request: NextRequest) {
     }
   );
 
-  await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  // Protect patient routes — redirect unauthenticated users to home page
+  if (request.nextUrl.pathname.startsWith("/patient") && !user) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/";
+    url.searchParams.set("login", "required");
+    return NextResponse.redirect(url);
+  }
 
   return supabaseResponse;
 }
