@@ -38,7 +38,7 @@ create table if not exists public.bookings (
   id uuid primary key default gen_random_uuid(),
   doctor_id uuid not null references public.doctors(id) on delete cascade,
   slot_id uuid not null references public.availability_slots(id) on delete cascade,
-  patient_id uuid not null references auth.users(id) on delete cascade,
+  patient_id uuid,
   patient_name text,
   patient_email text,
   status text not null default 'confirmed',
@@ -105,8 +105,8 @@ alter table public.bookings enable row level security;
 create policy "clinics_select" on public.clinics for select using (true);
 create policy "doctors_select" on public.doctors for select using (true);
 create policy "slots_select" on public.availability_slots for select using (true);
-create policy "bookings_select_own" on public.bookings for select using (auth.uid() = patient_id);
-create policy "bookings_insert_own" on public.bookings for insert with check (auth.uid() = patient_id);
+create policy "bookings_select_all" on public.bookings for select using (true);
+create policy "bookings_insert_all" on public.bookings for insert with check (true);
 
 -- View: slots that are enabled and not yet booked
 create or replace view public.bookable_slots as

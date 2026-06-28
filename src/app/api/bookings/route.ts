@@ -4,19 +4,18 @@ import { createClient } from "@/lib/supabase/server";
 export async function POST(request: Request) {
   const supabase = await createClient();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
-  }
-
-  const { slotId, doctorId } = await request.json();
+  const { slotId, doctorId, patientName, patientEmail } = await request.json();
 
   if (!slotId || !doctorId) {
     return NextResponse.json(
       { error: "slotId and doctorId are required" },
+      { status: 400 },
+    );
+  }
+
+  if (!patientName || !patientEmail) {
+    return NextResponse.json(
+      { error: "Name and email are required" },
       { status: 400 },
     );
   }
@@ -54,9 +53,9 @@ export async function POST(request: Request) {
     .insert({
       doctor_id: doctorId,
       slot_id: slotId,
-      patient_id: user.id,
-      patient_name: user.user_metadata?.full_name ?? null,
-      patient_email: user.email ?? null,
+      patient_id: null,
+      patient_name: patientName,
+      patient_email: patientEmail,
       status: "confirmed",
     })
     .select()

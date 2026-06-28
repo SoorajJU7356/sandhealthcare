@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { format } from "date-fns";
-import type { User } from "@supabase/supabase-js";
 import Calendar from "@/components/Calendar";
 import { formatTime } from "@/lib/time";
 import type { AvailabilitySlot } from "@/lib/types";
@@ -10,13 +9,11 @@ import type { AvailabilitySlot } from "@/lib/types";
 interface PatientBookingCalendarProps {
   doctorId: string;
   doctorName: string;
-  user: User | null;
 }
 
 export default function PatientBookingCalendar({
   doctorId,
   doctorName,
-  user,
 }: PatientBookingCalendarProps) {
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
@@ -26,13 +23,13 @@ export default function PatientBookingCalendar({
   const [loading, setLoading] = useState(false);
   const [booking, setBooking] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [patientName, setPatientName] = useState("");
+  const [patientEmail, setPatientEmail] = useState("");
 
   const loadSlots = useCallback(async () => {
     setLoading(true);
     const month = format(currentMonth, "yyyy-MM");
-    const res = await fetch(
-      `/api/slots?doctorId=${doctorId}&month=${month}`,
-    );
+    const res = await fetch(`/api/slots?doctorId=${doctorId}&month=${month}`);
     if (res.ok) {
       const data = await res.json();
       setSlots(data.slots);
@@ -54,15 +51,22 @@ export default function PatientBookingCalendar({
         .sort((a, b) => a.start_time.localeCompare(b.start_time))
     : [];
 
+  const canBook = selectedSlotId && patientName.trim() && patientEmail.trim();
+
   const handleBook = async () => {
-    if (!selectedSlotId || !user) return;
+    if (!canBook) return;
     setBooking(true);
     setMessage(null);
 
     const res = await fetch("/api/bookings", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ slotId: selectedSlotId, doctorId }),
+      body: JSON.stringify({
+        slotId: selectedSlotId,
+        doctorId,
+        patientName: patientName.trim(),
+        patientEmail: patientEmail.trim(),
+      }),
     });
 
     if (res.ok) {
@@ -72,7 +76,6 @@ export default function PatientBookingCalendar({
     } else {
       const data = await res.json().catch(() => ({}));
       setMessage(data.error ?? "Could not book this slot. Try another.");
-      // Refresh in case the slot was taken.
       loadSlots();
     }
     setBooking(false);
@@ -142,22 +145,38 @@ export default function PatientBookingCalendar({
               </p>
             )}
 
+            {selectedSlotId && (
+              <div className="mt-4 flex flex-col gap-2">
+                <input
+                  type="text"
+                  placeholder="Your name"
+                  value={patientName}
+                  onChange={(e) => setPatientName(e.target.value)}
+                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                />
+                <input
+                  type="email"
+                  placeholder="Your email"
+                  value={patientEmail}
+                  onChange={(e) => setPatientEmail(e.target.value)}
+                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                />
+              </div>
+            )}
+
             <button
               type="button"
-              disabled={!selectedSlotId || booking || !user}
+              disabled={!canBook || booking}
               onClick={handleBook}
               className="mt-5 w-full rounded-lg bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-700 disabled:opacity-50"
             >
               {booking ? "Booking…" : "Book Appointment"}
             </button>
 
-            {!user && (
-              <p className="mt-2 text-xs text-amber-600">
-                Sign in to book an appointment.
-              </p>
-            )}
             {message && (
-              <p className="mt-3 text-sm font-medium text-teal-600">{message}</p>
+              <p className="mt-3 text-sm font-medium text-teal-600">
+                {message}
+              </p>
             )}
           </>
         )}

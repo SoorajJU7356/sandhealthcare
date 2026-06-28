@@ -24,10 +24,6 @@ export default async function PatientBookingPage({
 
   if (!doctor) notFound();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
   return (
     <>
       <Header
@@ -63,11 +59,7 @@ export default async function PatientBookingPage({
         <h2 className="mb-4 text-lg font-semibold text-slate-900 dark:text-slate-100">
           Select a date and time
         </h2>
-        <PatientBookingCalendar
-          doctorId={doctor.id}
-          doctorName={doctor.name}
-          user={user}
-        />
+        <PatientBookingCalendar doctorId={doctor.id} doctorName={doctor.name} />
       </main>
     </>
   );

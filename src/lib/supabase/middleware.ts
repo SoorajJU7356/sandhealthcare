@@ -36,17 +36,7 @@ export async function updateSession(request: NextRequest) {
   );
 
   // Refreshes the session and keeps cookies in sync.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  // Guard patient routes: unauthenticated users go back to the home page.
-  if (!user && request.nextUrl.pathname.startsWith("/patient")) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/";
-    url.searchParams.set("login", "required");
-    return NextResponse.redirect(url);
-  }
+  await supabase.auth.getUser();
 
   return supabaseResponse;
 }
